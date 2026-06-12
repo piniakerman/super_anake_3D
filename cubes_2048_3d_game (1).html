@@ -1,0 +1,2283 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CUBES 2048 - 3D Arena</title>
+    <!-- Tailwind CSS for high fidelity modern UI styling -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts for custom typography -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;700;900&family=Rubik:wght=500;700;900&display=swap" rel="stylesheet">
+    <!-- FontAwesome for cool shop & UI icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Three.js Library for gorgeous real-time 3D rendering -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    
+    <style>
+        body {
+            font-family: 'Rubik', 'Inter', sans-serif;
+            user-select: none;
+            overflow: hidden;
+            background-color: #0d1b2a;
+        }
+        /* Custom styled puffy text for titles resembling image_ce8007.jpg */
+        .puffy-title {
+            color: #fff;
+            text-shadow: 
+                -3px -3px 0 #2e86de,  
+                 3px -3px 0 #2e86de,
+                -3px  3px 0 #2e86de,
+                 3px  3px 0 #2e86de,
+                -5px  5px 0px rgba(0,0,0,0.4);
+            font-weight: 900;
+        }
+        .green-outline-btn {
+            background: linear-gradient(180deg, #7bed9f 0%, #2ed573 100%);
+            border: 3px solid #10ac84;
+            box-shadow: 0 6px 0 #10ac84, 0 12px 20px rgba(16, 172, 132, 0.4);
+            transition: all 0.1s ease;
+        }
+        .green-outline-btn:active {
+            transform: translateY(4px);
+            box-shadow: 0 2px 0 #10ac84, 0 6px 10px rgba(16, 172, 132, 0.4);
+        }
+        /* Custom Keyframe Animations to resolve missing tailwind anims */
+        @keyframes scaleIn {
+            0% { transform: scale(0.9); opacity: 0; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-6px); }
+            75% { transform: translateX(6px); }
+        }
+        .animate-scaleIn {
+            animation: scaleIn 0.25s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+        }
+        .animate-shake {
+            animation: shake 0.2s ease-in-out infinite;
+        }
+        /* Stylized custom scrollbar for shop modal */
+        ::-webkit-scrollbar {
+            width: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: rgba(13, 27, 42, 0.5);
+            border-radius: 8px;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #2e86de;
+            border-radius: 8px;
+        }
+    </style>
+</head>
+<body class="relative w-screen h-screen">
+
+    <!-- AUDIO TRIGGER TOGGLE (Top Left) -->
+    <button id="soundToggle" class="absolute top-4 left-4 z-50 bg-emerald-500 hover:bg-emerald-600 text-white border-2 border-emerald-700 w-12 h-12 rounded-full flex items-center justify-center shadow-lg transition-transform hover:scale-105">
+        <i id="soundIcon" class="fas fa-volume-up text-xl"></i>
+    </button>
+
+    <!-- 3D WEBGL CANVAS -->
+    <canvas id="gameCanvas" class="absolute inset-0 w-full h-full block"></canvas>
+
+    <!-- MAIN MENU OVERLAY (Matches image_ce8007.jpg styling) -->
+    <div id="mainMenu" class="absolute inset-0 z-40 flex flex-col items-center justify-between py-10 px-4 bg-gradient-to-b from-blue-900/40 via-transparent to-blue-950/60 pointer-events-auto">
+        
+        <!-- Game Title -->
+        <div class="text-center mt-6 animate-bounce" style="animation-duration: 3s;">
+            <h1 class="text-6xl md:text-8xl font-black uppercase tracking-wider puffy-title">
+                CUBES 2048
+            </h1>
+            <p class="text-teal-300 font-bold mt-2 text-lg tracking-widest drop-shadow">EAT, MERGE & SURVIVE!</p>
+        </div>
+
+        <!-- Middle Interaction Row: SHOP | Rotating 3D space in canvas | X16 START BIGGER -->
+        <div class="w-full max-w-4xl flex flex-col md:flex-row items-center justify-between gap-8 my-auto px-6">
+            
+            <!-- Left Side: SHOP Button -->
+            <button id="openShopBtn" class="flex items-center gap-3 bg-gradient-to-r from-amber-400 to-yellow-500 hover:from-amber-500 hover:to-yellow-600 border-4 border-amber-600 text-white font-black text-xl px-8 py-4 rounded-2xl shadow-[0_6px_0_#b7791f] active:translate-y-1 active:shadow-[0_2px_0_#b7791f] transition-all transform hover:scale-105">
+                <span class="bg-amber-100 p-1.5 rounded-lg text-amber-600 flex items-center justify-center">
+                    <i class="fas fa-store"></i>
+                </span>
+                חנות סקינים
+            </button>
+
+            <!-- Center Invisible anchor for the rotating 3D menu cube (rendered by Three.js directly in behind) -->
+            <div class="h-44 w-44 flex items-center justify-center relative">
+                <!-- Decorative pulse behind the rotating cube -->
+                <div class="absolute w-36 h-36 bg-blue-500/20 rounded-full blur-xl animate-pulse"></div>
+            </div>
+
+            <!-- Right Side: X16 START BIGGER Promo -->
+            <button id="promoBtn" class="relative group flex flex-col items-center bg-gradient-to-b from-emerald-400 to-green-600 hover:from-emerald-500 hover:to-green-700 border-4 border-green-800 text-white font-black px-6 py-4 rounded-2xl shadow-[0_6px_0_#14532d] active:translate-y-1 active:shadow-[0_2px_0_#14532d] transition-all transform hover:scale-105">
+                <!-- Promo badge -->
+                <div class="absolute -top-5 bg-red-500 text-white text-xs px-3 py-1 rounded-full font-black border-2 border-white animate-pulse">
+                    שדרג התחלה!
+                </div>
+                <div class="flex items-center gap-2 mt-1">
+                    <span class="text-2xl font-black text-yellow-300">X16</span>
+                    <i class="fas fa-play-circle text-xl"></i>
+                </div>
+                <span class="text-sm opacity-90 font-bold mt-1">להתחיל מקובייה 32!</span>
+            </button>
+        </div>
+
+        <!-- Bottom Controls: Nickname Input & Tap To Start -->
+        <div class="w-full max-w-md flex flex-col items-center gap-4">
+            
+            <!-- Nickname Box -->
+            <div class="w-full flex items-center bg-slate-900/90 border-2 border-amber-500/80 rounded-xl px-4 py-3 shadow-lg">
+                <span class="text-amber-500 ml-3"><i class="fas fa-user-circle text-2xl"></i></span>
+                <input id="usernameInput" type="text" placeholder="הכנס שם שחקן..." value="Player9007" 
+                       class="bg-transparent text-white w-full focus:outline-none text-center font-bold text-lg placeholder-slate-500">
+            </div>
+
+            <!-- Difficulty Selector -->
+            <div class="w-full flex flex-col gap-2">
+                <span class="text-slate-300 font-bold text-xs text-center">בחר רמת קושי:</span>
+                <div class="flex bg-slate-950/80 border-2 border-slate-700/60 rounded-2xl p-1 gap-1">
+                    <button id="diffClassicBtn" class="flex-1 py-2 rounded-xl font-black text-xs transition-all bg-gradient-to-r from-blue-500 to-indigo-600 text-white shadow-md" data-diff="classic">
+                        קלאסי
+                    </button>
+                    <button id="diffAggressiveBtn" class="flex-1 py-2 rounded-xl font-black text-xs transition-all hover:bg-slate-800 text-slate-400 bg-transparent" data-diff="aggressive">
+                        אגרסיבי
+                    </button>
+                    <button id="diffBossBtn" class="flex-1 py-2 rounded-xl font-black text-xs transition-all hover:bg-slate-800 text-slate-400 bg-transparent" data-diff="boss">
+                        שלב בוס 💀
+                    </button>
+                </div>
+            </div>
+
+            <!-- Tap to Start Button (Matches image_ce8007.jpg) -->
+            <button id="startBtn" class="w-full py-5 rounded-full text-white font-black text-3xl tracking-wide uppercase green-outline-btn flex items-center justify-center gap-3">
+                <i class="fas fa-play"></i>
+                <span>לחץ כאן להתחלה!</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- IN-GAME HUD OVERLAY (Only visible when playing) -->
+    <div id="gameHUD" class="hidden absolute inset-0 z-30 pointer-events-none select-none">
+        <!-- Top Left Score / Head Value -->
+        <div class="absolute top-4 right-4 bg-slate-900/85 border-2 border-blue-500/50 backdrop-blur-md text-white px-5 py-3 rounded-2xl flex items-center gap-3 shadow-2xl">
+            <div class="bg-blue-600/30 p-2 rounded-xl text-blue-400">
+                <i class="fas fa-cubes text-xl"></i>
+            </div>
+            <div>
+                <div class="text-xs text-slate-400 font-bold">הקובייה הראשית</div>
+                <div id="hudScore" class="text-2xl font-black text-yellow-300">2</div>
+            </div>
+        </div>
+
+        <!-- Leaderboard (Top Right, styled like images) -->
+        <div class="absolute top-4 left-4 md:left-auto md:right-4 md:top-24 bg-slate-900/90 border-2 border-slate-700/60 backdrop-blur-md text-white rounded-2xl p-4 w-60 shadow-2xl">
+            <div class="flex items-center justify-between border-b border-slate-700 pb-2 mb-2">
+                <span class="font-black text-sm tracking-wider text-slate-300 flex items-center gap-1.5">
+                    <i class="fas fa-trophy text-amber-400"></i> מובילי הזירה
+                </span>
+                <span class="text-xs bg-slate-800 px-2 py-0.5 rounded text-slate-400">TOP 5</span>
+            </div>
+            <div id="leaderboardList" class="flex flex-col gap-1.5 text-xs font-bold">
+                <!-- Populated dynamically -->
+            </div>
+        </div>
+
+        <!-- Speed Boost Prompt / Cooldown indicator at the bottom -->
+        <div class="absolute bottom-6 left-1/2 -translate-x-1/2 flex flex-col items-center gap-2 w-full max-w-xs px-4">
+            <div class="bg-slate-900/90 border border-teal-500/30 backdrop-blur-md text-white px-4 py-2 rounded-full text-xs font-bold shadow-lg flex items-center gap-2">
+                <span class="bg-teal-500 text-slate-900 w-5 h-5 rounded-full flex items-center justify-center animate-ping text-[10px]"><i class="fas fa-bolt"></i></span>
+                <span>החזק קליק שמאלי / לחיצה ארוכה לטורבו</span>
+            </div>
+            <!-- Boost Thermal Meter -->
+            <div class="w-full bg-slate-800 h-2.5 rounded-full overflow-hidden p-[2px] border border-slate-700">
+                <div id="boostBar" class="bg-gradient-to-r from-teal-400 to-cyan-500 h-full w-full rounded-full transition-all duration-75"></div>
+            </div>
+        </div>
+
+        <!-- RADAR / Mini Map (Bottom Left) -->
+        <div class="absolute bottom-6 right-6 bg-slate-900/90 border-2 border-slate-700/80 rounded-2xl p-2 w-32 h-32 shadow-2xl flex items-center justify-center overflow-hidden">
+            <div class="relative w-full h-full rounded-xl bg-slate-950 border border-slate-800 overflow-hidden">
+                <!-- Sweeper effect -->
+                <div class="absolute inset-0 bg-gradient-to-tr from-teal-500/0 via-teal-500/5 to-teal-500/20 origin-bottom-left animate-[spin_4s_linear_infinite]"></div>
+                <!-- Interactive dots canvas -->
+                <canvas id="radarCanvas" class="absolute inset-0 w-full h-full"></canvas>
+            </div>
+        </div>
+    </div>
+
+
+    <!-- SHOP MODAL -->
+    <div id="shopModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+        <div class="bg-slate-900 border-4 border-amber-500 rounded-3xl w-full max-w-2xl max-h-[90vh] overflow-hidden flex flex-col shadow-2xl animate-scaleIn">
+            <!-- Header -->
+            <div class="bg-gradient-to-r from-amber-500 to-yellow-500 p-5 text-white flex justify-between items-center">
+                <h2 class="text-3xl font-black tracking-wide flex items-center gap-3">
+                    <i class="fas fa-store"></i> חנות סקינים מטורפת!
+                </h2>
+                <button id="closeShopBtn" class="text-white hover:text-red-200 transition-colors bg-black/20 hover:bg-black/40 rounded-full w-10 h-10 flex items-center justify-center font-bold text-xl">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+
+            <!-- Content -->
+            <div class="p-6 overflow-y-auto flex-1 flex flex-col gap-6 text-white">
+                <p class="text-slate-300 font-bold text-center">אסוף נקודות ורכוש סקינים חדשים ובלעדיים לקוביות שלך!</p>
+                
+                <!-- Currency Indicator -->
+                <div class="flex items-center justify-center gap-2 bg-slate-950 border border-slate-800 rounded-2xl py-3 px-6 self-center">
+                    <span class="text-yellow-400 text-2xl"><i class="fas fa-coins animate-spin" style="animation-duration: 4s;"></i></span>
+                    <span class="text-xs text-slate-400 font-bold ml-1">מטבעות שנצברו:</span>
+                    <span id="playerCoins" class="text-2xl font-black text-yellow-300">0</span>
+                </div>
+
+                <!-- Grid of Skins -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <!-- Skin 1: Classic (Equipped) -->
+                    <div class="skin-card border-2 border-blue-500 bg-slate-950/60 rounded-2xl p-4 flex items-center gap-4 transition-all" data-skin="classic">
+                        <div class="w-16 h-16 rounded-xl bg-gradient-to-br from-red-500 to-pink-500 flex items-center justify-center text-xl font-black shadow-lg">
+                            2
+                        </div>
+                        <div class="flex-1">
+                            <h3 class="font-black text-lg">קלאסי צבעוני</h3>
+                            <p class="text-xs text-slate-400">העיצוב המקורי של Cubes 2048</p>
+                            <span class="text-xs text-blue-400 font-bold block mt-1">בשימוש ✔️</span>
+                        </div>
+                    </div>
+
+                    <!-- Skin 2: Neon Borders -->
+                    <div class="skin-card border-2 border-slate-800 hover:border-teal-500 bg-slate-950/60 rounded-2xl p-4 flex items-center gap-4 transition-all cursor-pointer" data-skin="neon" data-price="100">
+                        <div class="w-16 h-16 rounded-xl border-2 border-teal-400 bg-slate-900 flex items-center justify-center text-teal-400 text-xl font-black shadow-[0_0_15px_rgba(45,212,191,0.4)]">
+                            2
+                        </div>
+                        <div class="flex-1">
+                            <h3 class="font-black text-lg text-teal-400">ניאון עתידני</h3>
+                            <p class="text-xs text-slate-400 font-medium">קוביות כהות עם קצוות זוהרים</p>
+                            <span class="skin-status text-xs text-yellow-400 font-black block mt-1"><i class="fas fa-coins"></i> 100 מטבעות</span>
+                        </div>
+                    </div>
+
+                    <!-- Skin 3: Funny Faces -->
+                    <div class="skin-card border-2 border-slate-800 hover:border-purple-500 bg-slate-950/60 rounded-2xl p-4 flex items-center gap-4 transition-all cursor-pointer" data-skin="faces" data-price="250">
+                        <div class="w-16 h-16 rounded-xl bg-amber-400 flex flex-col items-center justify-center text-slate-900 text-md font-black shadow-lg">
+                            <span class="text-sm">^‿^</span>
+                            <span class="text-xs mt-0.5">2</span>
+                        </div>
+                        <div class="flex-1">
+                            <h3 class="font-black text-lg text-purple-400">סמיילים שמחים</h3>
+                            <p class="text-xs text-slate-400 font-medium">פרצופים חמודים המגיבים לתנועה</p>
+                            <span class="skin-status text-xs text-yellow-400 font-black block mt-1"><i class="fas fa-coins"></i> 250 מטבעות</span>
+                        </div>
+                    </div>
+
+                    <!-- Skin 4: Royale Gold -->
+                    <div class="skin-card border-2 border-slate-800 hover:border-amber-400 bg-slate-950/60 rounded-2xl p-4 flex items-center gap-4 transition-all cursor-pointer" data-skin="royale" data-price="500">
+                        <div class="w-16 h-16 rounded-xl bg-gradient-to-b from-amber-300 via-yellow-500 to-amber-600 flex flex-col items-center justify-center text-slate-950 text-md font-black shadow-lg border border-amber-200">
+                            <span class="text-xs">👑</span>
+                            <span class="text-xs">2</span>
+                        </div>
+                        <div class="flex-1">
+                            <h3 class="font-black text-lg text-yellow-400">מלכותי זהוב</h3>
+                            <p class="text-xs text-slate-400 font-medium">קוביות זהב יוקרתיות עם כתרים</p>
+                            <span class="skin-status text-xs text-yellow-400 font-black block mt-1"><i class="fas fa-coins"></i> 500 מטבעות</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Footer -->
+            <div class="p-5 border-t border-slate-800 bg-slate-950 flex justify-end">
+                <button id="closeShopFooter" class="bg-slate-800 hover:bg-slate-700 text-white font-bold px-6 py-2.5 rounded-xl transition-all">סגור</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- GAME OVER OVERLAY -->
+    <div id="gameOverScreen" class="hidden absolute inset-0 z-50 flex flex-col items-center justify-center bg-black/90 p-4">
+        <div class="bg-gradient-to-b from-slate-900 to-slate-950 border-4 border-red-500 rounded-3xl p-8 max-w-md w-full text-center shadow-2xl flex flex-col items-center gap-6 animate-scaleIn text-white">
+            <div class="w-20 h-20 bg-red-500/20 border-2 border-red-500 rounded-full flex items-center justify-center text-red-500 text-4xl animate-pulse">
+                <i class="fas fa-skull-crossbones"></i>
+            </div>
+            <div>
+                <h2 class="text-4xl font-black text-red-500 tracking-wider">הפסדת בזירה!</h2>
+                <p class="text-slate-400 font-bold mt-1">אוי לא! התנגשת בקובייה חזקה יותר.</p>
+            </div>
+
+            <!-- Stats Panel -->
+            <div class="w-full bg-slate-900/80 border border-slate-800 rounded-2xl p-4 flex flex-col gap-3">
+                <div class="flex justify-between items-center border-b border-slate-800 pb-2">
+                    <span class="text-slate-400 font-bold text-sm">הקובייה הכי גדולה:</span>
+                    <span id="statMaxCube" class="text-xl font-black text-yellow-300">2</span>
+                </div>
+                <div class="flex justify-between items-center border-b border-slate-800 pb-2">
+                    <span class="text-slate-400 font-bold text-sm">מיזוגים שביצעת:</span>
+                    <span id="statMerges" class="text-xl font-black text-teal-400">0</span>
+                </div>
+                <div class="flex justify-between items-center">
+                    <span class="text-slate-400 font-bold text-sm">מטבעות שהרווחת:</span>
+                    <span id="statCoinsEarned" class="text-xl font-black text-amber-400">+0 🪙</span>
+                </div>
+            </div>
+
+            <!-- Action Button -->
+            <button id="retryBtn" class="w-full py-4 rounded-2xl bg-gradient-to-r from-red-500 to-orange-500 hover:from-red-600 hover:to-orange-600 text-white font-black text-xl shadow-[0_4px_0_#991b1b] active:translate-y-1 active:shadow-[0_1px_0_#991b1b] transition-all flex items-center justify-center gap-3">
+                <i class="fas fa-redo"></i>
+                <span>נסה שוב מחדש!</span>
+            </button>
+        </div>
+    </div>
+
+    <script>
+        // Polyfill for CanvasroundRect in case of older rendering engines
+        if (!CanvasRenderingContext2D.prototype.roundRect) {
+            CanvasRenderingContext2D.prototype.roundRect = function (x, y, w, h, r) {
+                if (typeof r === 'undefined') r = 0;
+                if (typeof r === 'number') {
+                    r = { tl: r, tr: r, br: r, bl: r };
+                } else {
+                    const defaultVals = { tl: 0, tr: 0, br: 0, bl: 0 };
+                    for (const side in defaultVals) {
+                        r[side] = r[side] || defaultVals[side];
+                    }
+                }
+                if (w < r.tl + r.tr) r.tl = r.tr = w / 2;
+                if (w < r.bl + r.br) r.bl = r.br = w / 2;
+                if (h < r.tl + r.bl) r.tl = r.bl = h / 2;
+                if (h < r.tr + r.br) r.tr = r.br = h / 2;
+                this.beginPath();
+                this.moveTo(x + r.tl, y);
+                this.lineTo(x + w - r.tr, y);
+                this.quadraticCurveTo(x + w, y, x + w, y + r.tr);
+                this.lineTo(x + w, y + h - r.br);
+                this.quadraticCurveTo(x + w, y + h, x + w - r.br, y + h);
+                this.lineTo(x + r.bl, y + h);
+                this.quadraticCurveTo(x, y + h, x, y + h - r.bl);
+                this.lineTo(x, y + r.tl);
+                this.quadraticCurveTo(x, y, x + r.tl, y);
+                this.closePath();
+                return this;
+            };
+        }
+
+        /* SOUND FX GENERATOR */
+        let audioCtx = null;
+        let soundEnabled = true;
+
+        function initAudio() {
+            if (!audioCtx) {
+                audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            }
+        }
+
+        const soundToggle = document.getElementById('soundToggle');
+        const soundIcon = document.getElementById('soundIcon');
+        soundToggle.addEventListener('click', () => {
+            soundEnabled = !soundEnabled;
+            if (soundEnabled) {
+                soundIcon.className = "fas fa-volume-up text-xl";
+                soundToggle.classList.replace('bg-rose-600', 'bg-emerald-500');
+                soundToggle.classList.replace('border-rose-800', 'border-emerald-700');
+            } else {
+                soundIcon.className = "fas fa-volume-mute text-xl";
+                soundToggle.classList.replace('bg-emerald-500', 'bg-rose-600');
+                soundToggle.classList.replace('border-emerald-700', 'border-rose-800');
+            }
+        });
+
+        function playSound(type) {
+            if (!soundEnabled) return;
+            initAudio();
+            if (!audioCtx) return;
+
+            try {
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+
+                const now = audioCtx.currentTime;
+
+                if (type === 'eat') {
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(300, now);
+                    osc.frequency.exponentialRampToValueAtTime(600, now + 0.15);
+                    gain.gain.setValueAtTime(0.12, now);
+                    gain.gain.linearRampToValueAtTime(0.01, now + 0.15);
+                    osc.start(now);
+                    osc.stop(now + 0.15);
+                } else if (type === 'merge') {
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(440, now);
+                    osc.frequency.setValueAtTime(880, now + 0.08);
+                    gain.gain.setValueAtTime(0.18, now);
+                    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.35);
+                    osc.start(now);
+                    osc.stop(now + 0.35);
+                } else if (type === 'boost') {
+                    // Boost sound removed/disabled as requested
+                    osc.frequency.setValueAtTime(0, now);
+                    gain.gain.setValueAtTime(0, now);
+                    osc.start(now);
+                    osc.stop(now + 0.01);
+                } else if (type === 'explode') {
+                    osc.type = 'sawtooth';
+                    osc.frequency.setValueAtTime(180, now);
+                    osc.frequency.linearRampToValueAtTime(30, now + 0.6);
+                    gain.gain.setValueAtTime(0.25, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.6);
+                    osc.start(now);
+                    osc.stop(now + 0.6);
+                } else if (type === 'kill') {
+                    const pops = 4;
+                    for (let i = 0; i < pops; i++) {
+                        const popTime = now + i * 0.05;
+                        const oscPop = audioCtx.createOscillator();
+                        const gainPop = audioCtx.createGain();
+                        oscPop.connect(gainPop);
+                        gainPop.connect(audioCtx.destination);
+                        
+                        oscPop.type = 'sine';
+                        const startFreq = 180 + Math.random() * 120;
+                        const endFreq = 850 + Math.random() * 250;
+                        oscPop.frequency.setValueAtTime(startFreq, popTime);
+                        oscPop.frequency.exponentialRampToValueAtTime(endFreq, popTime + 0.07);
+                        
+                        gainPop.gain.setValueAtTime(0.12, popTime);
+                        gainPop.gain.exponentialRampToValueAtTime(0.001, popTime + 0.07);
+                        
+                        oscPop.start(popTime);
+                        oscPop.stop(popTime + 0.07);
+                    }
+                    osc.frequency.setValueAtTime(0, now);
+                    gain.gain.setValueAtTime(0, now);
+                    osc.start(now);
+                    osc.stop(now + 0.01);
+                }
+            } catch (e) {
+                console.warn("Audio Context block", e);
+            }
+        }
+
+        // Game Configuration & Global State
+        const GAME_STATES = { MENU: 0, PLAYING: 1, GAMEOVER: 2 };
+        let currentGameState = GAME_STATES.MENU;
+        let currentDifficulty = 'classic';
+
+        let selectedSkin = localStorage.getItem('cubes_skin') || 'classic';
+        let unlockedSkins = ['classic'];
+        try {
+            const savedSkins = localStorage.getItem('cubes_unlocked');
+            if (savedSkins) {
+                unlockedSkins = JSON.parse(savedSkins);
+            }
+        } catch (e) {
+            console.warn("Skins parsing failed, resetting to defaults", e);
+        }
+        let playerCoins = parseInt(localStorage.getItem('cubes_coins')) || 0;
+
+        let hasStartBoost = false;
+        let isBoosting = false;
+        let boostResource = 100; 
+        let mergesCount = 0;
+
+        // Color exponents mapping (Matches color values in image_ce8064.png)
+        const NUM_COLORS = {
+            2: '#ff6b6b',     // Bright Salmon Pink
+            4: '#2a82e6',     // Royal Blue
+            8: '#1dd1a1',     // Teal Green
+            16: '#9c27b0',    // Bright Purple
+            32: '#ff9f43',    // Energetic Orange
+            64: '#fbc531',    // Lemon Yellow
+            128: '#f5eae0',   // Glossy White / Beige
+            256: '#eccc68',   // Light Warm Gold
+            512: '#10ac84',   // Emerald Green
+            1024: '#ff9ff3',  // Lavender Pink
+            2048: '#e056fd',  // Electric Violet
+            4096: '#7ed6df',  // Ice Blue
+            8192: '#ffbe76',  // Peach Yellow
+            16384: '#ff7979', // Rose Red
+            32768: '#badc58', // Lime Green
+            65536: '#ff6b81', // Coral Red
+            131072: '#2ed573',// Grass Green
+            262144: '#5758bb',// Deep Indigo Blue
+            524288: '#128c7e',// Forest Teal
+            1048576: '#e056fd', // Magenta 1M
+        };
+
+        // Standard dynamic unit formatting (Matches image_ce809d.jpg - e.g. 35T, 70T)
+        function formatNumber(val) {
+            if (val >= 1e12) return (val / 1e12).toFixed(val % 1e12 === 0 ? 0 : 1) + 'T';
+            if (val >= 1e9) return (val / 1e9).toFixed(val % 1e9 === 0 ? 0 : 1) + 'B';
+            if (val >= 1e6) return (val / 1e6).toFixed(val % 1e6 === 0 ? 0 : 1) + 'M';
+            if (val >= 1000) return (val / 1000).toFixed(val % 1000 === 0 ? 0 : 1) + 'K';
+            return val.toString();
+        }
+
+        function getBlockSkinColor(val) {
+            if (selectedSkin === 'neon') return '#0f172a'; // Dark core with bright neon edges
+            if (selectedSkin === 'royale') return '#f1c40f'; // Luxurious golden shine
+            return NUM_COLORS[val] || '#ff4757';
+        }
+
+        const canvas = document.getElementById('gameCanvas');
+        const renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color('#0b132b');
+        scene.fog = new THREE.FogExp2('#0b132b', 0.007);
+
+        // Perspective Camera looking down with a dramatic, beautiful angle
+        const camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.1, 1000);
+        
+        // Lighting for premium materials look
+        const ambientLight = new THREE.AmbientLight('#ffffff', 0.55);
+        scene.add(ambientLight);
+
+        const dirLight = new THREE.DirectionalLight('#ffffff', 0.85);
+        dirLight.position.set(50, 120, 50);
+        dirLight.castShadow = true;
+        dirLight.shadow.mapSize.width = 2048;
+        dirLight.shadow.mapSize.height = 2048;
+        dirLight.shadow.camera.near = 0.5;
+        dirLight.shadow.camera.far = 300;
+        const d = 150;
+        dirLight.shadow.camera.left = -d;
+        dirLight.shadow.camera.right = d;
+        dirLight.shadow.camera.top = d;
+        dirLight.shadow.camera.bottom = -d;
+        scene.add(dirLight);
+
+        // Dynamic dotted grid texture generator for standard Cubes 2048 arena styling (Matches image_ce8040.png)
+        function createGridTexture() {
+            const canvasGrid = document.createElement('canvas');
+            canvasGrid.width = 64;
+            canvasGrid.height = 64;
+            const ctxGrid = canvasGrid.getContext('2d');
+            
+            // Deep sleek background
+            ctxGrid.fillStyle = '#101d32';
+            ctxGrid.fillRect(0, 0, 64, 64);
+            
+            // Dots overlay
+            ctxGrid.beginPath();
+            ctxGrid.arc(32, 32, 4.5, 0, Math.PI * 2);
+            ctxGrid.fillStyle = '#223c63';
+            ctxGrid.fill();
+
+            const texture = new THREE.CanvasTexture(canvasGrid);
+            texture.wrapS = THREE.RepeatWrapping;
+            texture.wrapT = THREE.RepeatWrapping;
+            texture.repeat.set(150, 150); 
+            return texture;
+        }
+
+        const arenaSize = 450; 
+        const groundGeom = new THREE.PlaneGeometry(arenaSize, arenaSize);
+        const groundMat = new THREE.MeshStandardMaterial({
+            map: createGridTexture(),
+            roughness: 0.85,
+            metalness: 0.15
+        });
+        const ground = new THREE.Mesh(groundGeom, groundMat);
+        ground.rotation.x = -Math.PI / 2;
+        ground.receiveShadow = true;
+        scene.add(ground);
+
+        // Visual Arena Borders
+        const wallMat = new THREE.MeshStandardMaterial({ color: '#16233b', roughness: 0.7, metalness: 0.2 });
+        const wallHeight = 5;
+        const walls = [
+            new THREE.Mesh(new THREE.BoxGeometry(arenaSize, wallHeight, 4), wallMat), 
+            new THREE.Mesh(new THREE.BoxGeometry(arenaSize, wallHeight, 4), wallMat), 
+            new THREE.Mesh(new THREE.BoxGeometry(4, wallHeight, arenaSize), wallMat), 
+            new THREE.Mesh(new THREE.BoxGeometry(4, wallHeight, arenaSize), wallMat)  
+        ];
+        walls[0].position.set(0, wallHeight/2, -arenaSize/2);
+        walls[1].position.set(0, wallHeight/2, arenaSize/2);
+        walls[2].position.set(arenaSize/2, wallHeight/2, 0);
+        walls[3].position.set(-arenaSize/2, wallHeight/2, 0);
+        walls.forEach(w => {
+            w.castShadow = true;
+            w.receiveShadow = true;
+            scene.add(w);
+        });
+
+        const textureCache = {};
+
+        // Generate dynamic high-fidelity 512x512 canvas texture to simulate bevels, glossy finish, and huge numbers (No placeholders, 100% complete)
+        function getCubeTexture(val) {
+            const cacheKey = `${selectedSkin}_${val}`;
+            if (textureCache[cacheKey]) return textureCache[cacheKey];
+
+            const texCanvas = document.createElement('canvas');
+            texCanvas.width = 512;
+            texCanvas.height = 512;
+            const ctx = texCanvas.getContext('2d');
+
+            const baseColor = getBlockSkinColor(val);
+
+            // 1. Draw rounded container base
+            ctx.fillStyle = baseColor;
+            ctx.beginPath();
+            ctx.roundRect(12, 12, 488, 488, 64);
+            ctx.fill();
+
+            // 2. Draw outer bevel gradient shadow for 3D depth feeling
+            const gradShadow = ctx.createRadialGradient(256, 256, 180, 256, 256, 256);
+            gradShadow.addColorStop(0, 'rgba(0,0,0,0)');
+            gradShadow.addColorStop(1, 'rgba(0,0,0,0.3)');
+            ctx.fillStyle = gradShadow;
+            ctx.beginPath();
+            ctx.roundRect(12, 12, 488, 488, 64);
+            ctx.fill();
+
+            // 3. Draw a gorgeous white reflective glossy shine at the top of the cube
+            const glossGrad = ctx.createLinearGradient(0, 16, 0, 180);
+            glossGrad.addColorStop(0, 'rgba(255, 255, 255, 0.45)');
+            glossGrad.addColorStop(1, 'rgba(255, 255, 255, 0.0)');
+            ctx.fillStyle = glossGrad;
+            ctx.beginPath();
+            ctx.roundRect(32, 24, 448, 160, 48);
+            ctx.fill();
+
+            // Skin Specific Styling (Matches image_ce8064.png neon borders & smiles)
+            if (selectedSkin === 'neon') {
+                ctx.lineWidth = 20;
+                ctx.strokeStyle = NUM_COLORS[val] || '#38bdf8';
+                ctx.shadowColor = NUM_COLORS[val] || '#38bdf8';
+                ctx.shadowBlur = 24;
+                ctx.beginPath();
+                ctx.roundRect(24, 24, 464, 464, 56);
+                ctx.stroke();
+                ctx.shadowBlur = 0; // reset
+            } else if (selectedSkin === 'classic') {
+                // Sleek white edge border for glossy plastic feel
+                ctx.lineWidth = 14;
+                ctx.strokeStyle = 'rgba(255, 255, 255, 0.25)';
+                ctx.beginPath();
+                ctx.roundRect(22, 22, 468, 468, 56);
+                ctx.stroke();
+            } else if (selectedSkin === 'faces') {
+                // Cute responsive cartoon eyes & smile
+                ctx.lineWidth = 18;
+                ctx.strokeStyle = '#1e293b';
+                ctx.fillStyle = '#1e293b';
+                // Left Eye
+                ctx.beginPath();
+                ctx.arc(170, 190, 24, 0, Math.PI * 2);
+                ctx.fill();
+                // Right Eye
+                ctx.beginPath();
+                ctx.arc(342, 190, 24, 0, Math.PI * 2);
+                ctx.fill();
+                // Cheerful Open Smile
+                ctx.beginPath();
+                ctx.arc(256, 240, 50, 0, Math.PI, false);
+                ctx.stroke();
+            } else if (selectedSkin === 'royale') {
+                // Royal crown graphic & elegant inner golden trace
+                ctx.lineWidth = 16;
+                ctx.strokeStyle = '#f59e0b';
+                ctx.beginPath();
+                ctx.roundRect(22, 22, 468, 468, 56);
+                ctx.stroke();
+                
+                // Draw elegant yellow crown
+                ctx.fillStyle = '#f39c12';
+                ctx.beginPath();
+                ctx.moveTo(190, 110);
+                ctx.lineTo(210, 70);
+                ctx.lineTo(256, 100);
+                ctx.lineTo(302, 70);
+                ctx.lineTo(322, 110);
+                ctx.closePath();
+                ctx.fill();
+            }
+
+            // 4. Render big chunky bold number with black outline for high fidelity (Matches image_ce8040.png and image_ce809d.jpg)
+            const text = formatNumber(val);
+            let fontSize = 165;
+            if (text.length >= 4) fontSize = 110;
+            else if (text.length >= 3) fontSize = 135;
+
+            ctx.font = `900 ${fontSize}px 'Rubik', 'Inter', Arial, sans-serif`;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+
+            const textY = (selectedSkin === 'faces') ? 370 : (selectedSkin === 'royale' ? 310 : 256);
+
+            // Double outline for deep cartoony puffy appearance
+            ctx.strokeStyle = '#000000';
+            ctx.lineWidth = 30;
+            ctx.lineJoin = 'round';
+            ctx.strokeText(text, 256, textY);
+
+            ctx.strokeStyle = 'rgba(0, 0, 0, 0.4)';
+            ctx.lineWidth = 12;
+            ctx.strokeText(text, 256, textY);
+
+            // Pure glossy white inner fill
+            ctx.fillStyle = '#ffffff';
+            ctx.fillText(text, 256, textY);
+
+            const texture = new THREE.CanvasTexture(texCanvas);
+            textureCache[cacheKey] = texture;
+            return texture;
+        }
+
+        // Texture for names floating above players head (e.g. "You", "Gamer")
+        function createTextLabelTexture(text) {
+            const tempCanvas = document.createElement('canvas');
+            tempCanvas.width = 320;
+            tempCanvas.height = 80;
+            const tempCtx = tempCanvas.getContext('2d');
+            tempCtx.font = "bold 34px 'Rubik', Arial, sans-serif";
+            tempCtx.textAlign = 'center';
+            
+            // Soft rounded nameplate background bubble
+            tempCtx.fillStyle = 'rgba(11, 19, 43, 0.85)';
+            tempCtx.beginPath();
+            tempCtx.roundRect(16, 6, 288, 68, 22);
+            tempCtx.fill();
+            tempCtx.strokeStyle = 'rgba(255,255,255,0.15)';
+            tempCtx.lineWidth = 3;
+            tempCtx.stroke();
+            
+            // Clean white typography
+            tempCtx.fillStyle = '#ffffff';
+            tempCtx.fillText(text, 160, 48);
+
+            const texture = new THREE.CanvasTexture(tempCanvas);
+            return texture;
+        }
+
+        // Smooth scale calculations using beautiful log-scaling growth (Matches sizes in image_ce809d.jpg)
+        function getSegmentSize(value) {
+            const powerOfTwo = Math.log2(value);
+            return 2.4 + (powerOfTwo - 1) * 0.28;
+        }
+
+        function createRoundedBoxGeometry(width, height, depth, radius, segments) {
+            const geometry = new THREE.BoxGeometry(width, height, depth, segments, segments, segments);
+            const position = geometry.attributes.position;
+            const vertex = new THREE.Vector3();
+            
+            const hw = width / 2;
+            const hh = height / 2;
+            const hd = depth / 2;
+            
+            for (let i = 0; i < position.count; i++) {
+                vertex.fromBufferAttribute(position, i);
+                
+                const x = Math.abs(vertex.x) - (hw - radius);
+                const y = Math.abs(vertex.y) - (hh - radius);
+                const z = Math.abs(vertex.z) - (hd - radius);
+                
+                if (x > 0 && y > 0 && z > 0) {
+                    const length = Math.sqrt(x * x + y * y + z * z);
+                    const scale = (radius - length) / length;
+                    vertex.x += Math.sign(vertex.x) * x * scale;
+                    vertex.y += Math.sign(vertex.y) * y * scale;
+                    vertex.z += Math.sign(vertex.z) * z * scale;
+                } else if (x > 0 && y > 0) {
+                    const length = Math.sqrt(x * x + y * y);
+                    const scale = (radius - length) / length;
+                    vertex.x += Math.sign(vertex.x) * x * scale;
+                    vertex.y += Math.sign(vertex.y) * y * scale;
+                } else if (x > 0 && z > 0) {
+                    const length = Math.sqrt(x * x + z * z);
+                    const scale = (radius - length) / length;
+                    vertex.x += Math.sign(vertex.x) * x * scale;
+                    vertex.z += Math.sign(vertex.z) * z * scale;
+                } else if (y > 0 && z > 0) {
+                    const length = Math.sqrt(y * y + z * z);
+                    const scale = (radius - length) / length;
+                    vertex.y += Math.sign(vertex.y) * y * scale;
+                    vertex.z += Math.sign(vertex.z) * z * scale;
+                }
+                
+                position.setXYZ(i, vertex.x, vertex.y, vertex.z);
+            }
+            
+            geometry.computeVertexNormals();
+            return geometry;
+        }
+
+        class CubeSegment {
+            constructor(val, startPos, index = 0) {
+                this.value = val;
+                this.index = index;
+                
+                // Construct standard BoxGeometry
+                const size = getSegmentSize(this.value);
+                this.geometry = createRoundedBoxGeometry(size, size, size, size * 0.15, 4);
+                
+                // Create clean materials array mapping the texture to the TOP face (Index 2) and matching beautiful sides
+                const matchingColor = getBlockSkinColor(this.value);
+                
+                this.materialSide = new THREE.MeshStandardMaterial({
+                    color: matchingColor,
+                    roughness: 0.15,
+                    metalness: 0.2
+                });
+
+                this.materialTop = new THREE.MeshStandardMaterial({
+                    map: getCubeTexture(this.value),
+                    roughness: 0.1,
+                    metalness: 0.15
+                });
+
+                // Materials ordering for THREE.BoxGeometry: [Right, Left, Top, Bottom, Front, Back]
+                this.materials = [
+                    this.materialSide, // Right
+                    this.materialSide, // Left
+                    this.materialTop,  // Top (displays the beautiful high fidelity number canvas texture)
+                    this.materialSide, // Bottom
+                    this.materialSide, // Front
+                    this.materialSide  // Back
+                ];
+                
+                this.mesh = new THREE.Mesh(this.geometry, this.materials);
+                this.mesh.position.copy(startPos);
+                this.mesh.castShadow = true;
+                this.mesh.receiveShadow = true;
+                
+                scene.add(this.mesh);
+
+                // Squash, Stretch, and Hop animations values
+                this.bounceScale = 1.0;
+                this.scaleX = 1.0;
+                this.scaleY = 1.0;
+                this.scaleZ = 1.0;
+                this.hopOffset = 0;
+            }
+
+            updateValue(newVal) {
+                this.value = newVal;
+                const size = getSegmentSize(this.value);
+                
+                // Reconstruct box geometry
+                this.mesh.geometry.dispose();
+                this.mesh.geometry = createRoundedBoxGeometry(size, size, size, size * 0.15, 4);
+
+                // Regenerate materials colors and texture mapping
+                const matchingColor = getBlockSkinColor(newVal);
+                this.materialSide.color.set(matchingColor);
+                this.materialTop.map = getCubeTexture(newVal);
+                this.materialTop.needsUpdate = true;
+
+                // Merge bounce squash impact!
+                this.bounceScale = 1.6;
+            }
+
+            tick(dt, velocitySpeed = 12.0) {
+                // 1. Recover scale smoothly back to 1.0 for satisfying gel-bounce effect
+                if (this.bounceScale > 1.0) {
+                    this.bounceScale = THREE.MathUtils.lerp(this.bounceScale, 1.0, 8 * dt);
+                }
+
+                // 2. Real-time organic Squash & Stretch wobble (Gives cubes a plastic, juicy gel look)
+                const wiggleFreq = Date.now() * 0.012 - this.index * 0.45;
+                const wiggleIntensity = 0.08 * (velocitySpeed / 12.0); // scales with speed
+                
+                this.scaleX = 1.0 + Math.sin(wiggleFreq) * wiggleIntensity;
+                this.scaleY = 1.0 - Math.sin(wiggleFreq) * (wiggleIntensity * 1.1);
+                this.scaleZ = 1.0 + Math.cos(wiggleFreq) * wiggleIntensity;
+
+                this.mesh.scale.set(
+                    this.scaleX * this.bounceScale,
+                    this.scaleY * this.bounceScale,
+                    this.scaleZ * this.bounceScale
+                );
+
+                // 3. Playful vertical crawling hop offset
+                this.hopOffset = Math.abs(Math.sin(wiggleFreq)) * 0.18 * (velocitySpeed / 12.0);
+            }
+
+            destroy() {
+                scene.remove(this.mesh);
+                this.geometry.dispose();
+                this.materials.forEach(m => m.dispose());
+            }
+        }
+
+        class CubeSnake {
+            constructor(name, startVal, startPos, isAI = false) {
+                this.name = name;
+                this.isAI = isAI;
+                this.segments = [];
+                this.isDead = false;
+
+                // Instantiate initial Head block segment
+                this.segments.push(new CubeSegment(startVal, startPos, 0));
+
+                // Steering angles & speed characteristics
+                this.direction = new THREE.Vector3(1, 0, 0);
+                this.angle = Math.random() * Math.PI * 2;
+                this.speed = this.isAI ? (currentDifficulty === 'boss' ? 17.5 : (currentDifficulty === 'aggressive' ? 15.0 : 13.0)) : 13.0;
+
+                // Create text plate overlay (e.g., "You" / AI name)
+                const labelTex = createTextLabelTexture(name);
+                const labelMat = new THREE.SpriteMaterial({ map: labelTex });
+                this.labelSprite = new THREE.Sprite(labelMat);
+                this.labelSprite.scale.set(6, 1.5, 1);
+                scene.add(this.labelSprite);
+
+                // Direction pointer arrow Mesh in front of player (Matches grey indicator in image_ce8040.png)
+                const arrowGeom = new THREE.ConeGeometry(0.5, 2.0, 3);
+                arrowGeom.rotateX(Math.PI / 2); 
+                const arrowMat = new THREE.MeshStandardMaterial({ color: '#ced6e0', roughness: 0.4, metalness: 0.3 });
+                this.arrowMesh = new THREE.Mesh(arrowGeom, arrowMat);
+                scene.add(this.arrowMesh);
+
+                // AI decision triggers
+                this.aiDecisionTimer = 0;
+                this.aiTargetPos = new THREE.Vector3();
+            }
+
+            getHead() {
+                return this.segments[0];
+            }
+
+            getHeadValue() {
+                const head = this.getHead();
+                return head ? head.value : 2;
+            }
+
+            getScoreSum() {
+                return this.segments.reduce((acc, curr) => acc + curr.value, 0);
+            }
+
+            // EXTREMELY IMPORTANT: Reorganize body segments to keep largest values at the head (Matches image_ce8064.png)
+            reorganizeSegments(newAddedValue = null) {
+                if (this.isDead) return;
+
+                // 1. Gather current values and append the newly eaten block
+                let values = this.segments.map(s => s.value);
+                if (newAddedValue !== null) {
+                    values.push(newAddedValue);
+                }
+
+                // 2. Cascade Merging & Dynamic Sorting loops to bubble-up the biggest cubes to the head
+                let merged = true;
+                while (merged) {
+                    merged = false;
+                    // Sort descending: Head (largest) to Tail (smallest)
+                    values.sort((a, b) => b - a);
+
+                    for (let i = 0; i < values.length - 1; i++) {
+                        if (values[i] === values[i + 1]) {
+                            // Merge adjacent twins!
+                            values[i] = values[i] * 2;
+                            values.splice(i + 1, 1);
+                            merged = true;
+                            
+                            if (!this.isAI) {
+                                mergesCount++;
+                                playSound('merge');
+                            }
+                            break; // Break and re-sort / re-check to allow cascades (e.g. 2+2=4 -> 4+4=8...)
+                        }
+                    }
+                }
+
+                // Always run a final sort just to be strictly bulletproof
+                values.sort((a, b) => b - a);
+
+                // 3. Re-align 3D representation structure
+                const currentCount = this.segments.length;
+                const targetCount = values.length;
+
+                if (targetCount > currentCount) {
+                    // Spawn new physical block segments at the tail
+                    const lastSeg = this.segments[currentCount - 1];
+                    const lastPos = lastSeg ? lastSeg.mesh.position : new THREE.Vector3(0, 1.2, 0);
+                    for (let i = currentCount; i < targetCount; i++) {
+                        const spawnPos = lastPos.clone().sub(this.direction.clone().multiplyScalar(2.2));
+                        this.segments.push(new CubeSegment(values[i], spawnPos, i));
+                    }
+                } else if (targetCount < currentCount) {
+                    // Destroy obsolete segments due to merging contractions
+                    for (let i = currentCount - 1; i >= targetCount; i--) {
+                        this.segments[i].destroy();
+                    }
+                    this.segments.splice(targetCount);
+                }
+
+                // 4. Update the values, colors, and scales smoothly without causing visual jump snaps
+                for (let i = 0; i < this.segments.length; i++) {
+                    this.segments[i].index = i;
+                    if (this.segments[i].value !== values[i]) {
+                        this.segments[i].updateValue(values[i]);
+                    }
+                }
+            }
+
+            addTailSegment(val) {
+                // Instantly reorganizes, sorts, and merges nicely!
+                this.reorganizeSegments(val);
+            }
+
+            doubleSnake() {
+                this.segments.forEach(seg => {
+                    seg.updateValue(seg.value * 2);
+                });
+                this.reorganizeSegments();
+                if (!this.isAI && this.getHead()) {
+                    playSound('merge');
+                    createExplosionParticles(this.getHead().mesh.position, '#2ed573');
+                }
+            }
+
+            halveSnake() {
+                let newValues = [];
+                this.segments.forEach(seg => {
+                    let newVal = Math.floor(seg.value / 2);
+                    if (newVal >= 2) {
+                        newValues.push(newVal);
+                    }
+                });
+                if (newValues.length === 0) {
+                    newValues.push(2);
+                }
+                
+                const currentCount = this.segments.length;
+                const targetCount = newValues.length;
+                
+                if (targetCount < currentCount) {
+                    for (let i = currentCount - 1; i >= targetCount; i--) {
+                        this.segments[i].destroy();
+                    }
+                    this.segments.splice(targetCount);
+                }
+                
+                for (let i = 0; i < this.segments.length; i++) {
+                    this.segments[i].index = i;
+                    this.segments[i].updateValue(newValues[i]);
+                }
+                
+                this.reorganizeSegments();
+                
+                if (!this.isAI && this.getHead()) {
+                    playSound('explode');
+                    createExplosionParticles(this.getHead().mesh.position, '#ff4757');
+                }
+            }
+
+            quadrupleSnake() {
+                this.segments.forEach(seg => {
+                    seg.updateValue(seg.value * 4);
+                });
+                this.reorganizeSegments();
+                if (!this.isAI && this.getHead()) {
+                    playSound('merge');
+                    createExplosionParticles(this.getHead().mesh.position, '#ffa502');
+                }
+            }
+
+            setSteering(vector) {
+                if (vector.lengthSq() > 0.01) {
+                    vector.normalize();
+                    this.direction.copy(vector);
+                    this.angle = Math.atan2(this.direction.x, this.direction.z);
+                }
+            }
+
+            tick(dt) {
+                if (this.isDead) return;
+
+                const headSeg = this.getHead();
+                if (!headSeg) return;
+                
+                const actualSpeed = isBoosting && !this.isAI ? this.speed * 1.9 : this.speed;
+
+                // Handle AI Decision Pathfinding logic
+                if (this.isAI) {
+                    this.aiDecisionTimer -= dt;
+                    if (this.aiDecisionTimer <= 0) {
+                        if (currentDifficulty === 'boss') {
+                            this.aiDecisionTimer = 0.15 + Math.random() * 0.2;
+                        } else if (currentDifficulty === 'aggressive') {
+                            this.aiDecisionTimer = 0.4 + Math.random() * 0.4;
+                        } else {
+                            this.aiDecisionTimer = 0.8 + Math.random() * 1.5;
+                        }
+                        this.chooseAITarget();
+                    }
+
+                    const diff = this.aiTargetPos.clone().sub(headSeg.mesh.position);
+                    diff.y = 0;
+                    if (diff.lengthSq() > 1.0) {
+                        diff.normalize();
+                        const turnSpeed = currentDifficulty === 'boss' ? 12.0 : (currentDifficulty === 'aggressive' ? 8.5 : 6.5);
+                        this.direction.lerp(diff, turnSpeed * dt).normalize();
+                    }
+                }
+
+                // 1. Translate Head position
+                const movementVector = this.direction.clone().multiplyScalar(actualSpeed * dt);
+                headSeg.mesh.position.add(movementVector);
+
+                // 2. Rotate Head mesh smoothly to align perfectly with direction of movement (No static sides!)
+                const targetHeadAngle = Math.atan2(this.direction.x, this.direction.z);
+                
+                // Interpolate head angle to avoid instant visual snapping
+                let currentAngle = headSeg.mesh.rotation.y;
+                let diffAngle = targetHeadAngle - currentAngle;
+                // Normalize angle wraps
+                diffAngle = Math.atan2(Math.sin(diffAngle), Math.cos(diffAngle));
+                headSeg.mesh.rotation.y += diffAngle * 12 * dt;
+
+                // Restrict boundaries
+                const borderLimit = arenaSize / 2 - 5;
+                if (headSeg.mesh.position.x > borderLimit) {
+                    headSeg.mesh.position.x = borderLimit;
+                    this.direction.x *= -1;
+                } else if (headSeg.mesh.position.x < -borderLimit) {
+                    headSeg.mesh.position.x = -borderLimit;
+                    this.direction.x *= -1;
+                }
+
+                if (headSeg.mesh.position.z > borderLimit) {
+                    headSeg.mesh.position.z = borderLimit;
+                    this.direction.z *= -1;
+                } else if (headSeg.mesh.position.z < -borderLimit) {
+                    headSeg.mesh.position.z = -borderLimit;
+                    this.direction.z *= -1;
+                }
+
+                // Tilt the head slightly downwards/forward when speeding
+                const tiltIntensity = isBoosting && !this.isAI ? 0.15 : 0.05;
+                headSeg.mesh.rotation.x = tiltIntensity;
+
+                // Tick head's wobble/hop
+                headSeg.tick(dt, actualSpeed);
+                headSeg.mesh.position.y = 1.2 + headSeg.hopOffset;
+
+                // Align visual directional indicator arrow in front of head
+                const arrowOffset = getSegmentSize(this.getHeadValue()) * 0.72 + 0.8;
+                this.arrowMesh.position.copy(headSeg.mesh.position).add(this.direction.clone().multiplyScalar(arrowOffset));
+                this.arrowMesh.position.y = 0.05; 
+                this.arrowMesh.rotation.y = Math.atan2(this.direction.x, this.direction.z) + Math.PI;
+
+                // 3. Connect and follow subsequent segments smoothly (Matches beautiful bend curves in image_ce8064.png)
+                for (let i = 1; i < this.segments.length; i++) {
+                    const prev = this.segments[i - 1];
+                    const curr = this.segments[i];
+
+                    const segmentVector = curr.mesh.position.clone().sub(prev.mesh.position);
+                    segmentVector.y = 0;
+                    const distance = segmentVector.length();
+                    
+                    // Gap spacing is calculated logically as the average sizing of adjacent segments
+                    const desiredGap = (getSegmentSize(prev.value) + getSegmentSize(curr.value)) * 0.44;
+
+                    if (distance > desiredGap) {
+                        segmentVector.normalize();
+                        const targetPos = prev.mesh.position.clone().add(segmentVector.multiplyScalar(desiredGap));
+                        
+                        // High-speed interpolation for dynamic fluid snake slithering response
+                        curr.mesh.position.lerp(targetPos, 20 * dt);
+                    }
+
+                    // ROTATION FIX: Rotate each segment to face towards its parent element! (This bends the cubes dynamically on curves!)
+                    const lookVector = prev.mesh.position.clone().sub(curr.mesh.position);
+                    lookVector.y = 0;
+                    if (lookVector.lengthSq() > 0.01) {
+                        lookVector.normalize();
+                        const segTargetAngle = Math.atan2(lookVector.x, lookVector.z);
+                        
+                        let currentSegAngle = curr.mesh.rotation.y;
+                        let diffSegAngle = segTargetAngle - currentSegAngle;
+                        diffSegAngle = Math.atan2(Math.sin(diffSegAngle), Math.cos(diffSegAngle));
+                        curr.mesh.rotation.y += diffSegAngle * 14 * dt;
+                    }
+
+                    // Tick segment's jelly scale wiggles & hop bounces
+                    curr.tick(dt, actualSpeed);
+                    curr.mesh.position.y = 1.2 + curr.hopOffset;
+                }
+
+                // Keep name plate float aligned above player head
+                const nameHeight = getSegmentSize(this.getHeadValue()) * 1.1 + 1.8;
+                this.labelSprite.position.copy(headSeg.mesh.position).add(new THREE.Vector3(0, nameHeight, 0));
+
+                this.angle = Math.atan2(this.direction.x, this.direction.z);
+            }
+
+            chooseAITarget() {
+                let bestTarget = null;
+                let minDist = 9999;
+ 
+                if (currentDifficulty === 'boss') {
+                    // Boss mode: chase player snake segments/head
+                    if (playerSnake && !playerSnake.isDead) {
+                        const playerHead = playerSnake.getHead();
+                        if (playerHead) {
+                            const distToPlayer = this.getHead().mesh.position.distanceTo(playerHead.mesh.position);
+                            bestTarget = playerHead.mesh.position;
+                            minDist = distToPlayer;
+                        }
+                    }
+                    
+                    // Grab food/powerups very close quickly
+                    foodBlocks.forEach(food => {
+                        if (!food || !food.mesh) return;
+                        const d = this.getHead().mesh.position.distanceTo(food.mesh.position);
+                        if (d < 25 && d < minDist) {
+                            minDist = d;
+                            bestTarget = food.mesh.position;
+                        }
+                    });
+                    
+                    powerupBlocks.forEach(pw => {
+                        if (!pw || !pw.mesh) return;
+                        const d = this.getHead().mesh.position.distanceTo(pw.mesh.position);
+                        if (d < 25 && d < minDist) {
+                            minDist = d;
+                            bestTarget = pw.mesh.position;
+                        }
+                    });
+                } else if (currentDifficulty === 'aggressive') {
+                    // Aggressive mode: hunt player/competitors in larger range
+                    foodBlocks.forEach(food => {
+                        if (!food || !food.mesh) return;
+                        const d = this.getHead().mesh.position.distanceTo(food.mesh.position);
+                        if (d < minDist) {
+                            minDist = d;
+                            bestTarget = food.mesh.position;
+                        }
+                    });
+                    
+                    const competitors = [playerSnake, ...aiSnakes];
+                    competitors.forEach(other => {
+                        if (!other || other === this || other.isDead) return;
+                        const d = this.getHead().mesh.position.distanceTo(other.getHead().mesh.position);
+                        if (d < 90 && this.getHeadValue() > other.getHeadValue()) {
+                            if (d < minDist) {
+                                minDist = d;
+                                bestTarget = other.getHead().mesh.position;
+                            }
+                        }
+                    });
+                } else {
+                    // Classic Mode
+                    foodBlocks.forEach(food => {
+                        if (!food || !food.mesh) return;
+                        const d = this.getHead().mesh.position.distanceTo(food.mesh.position);
+                        if (d < 200 && d < minDist) {
+                            minDist = d;
+                            bestTarget = food.mesh.position;
+                        }
+                    });
+ 
+                    const competitors = [playerSnake, ...aiSnakes];
+                    competitors.forEach(other => {
+                        if (!other || other === this || other.isDead) return;
+                        const d = this.getHead().mesh.position.distanceTo(other.getHead().mesh.position);
+                        if (d < 65 && this.getHeadValue() > other.getHeadValue()) {
+                            if (d < minDist) {
+                                minDist = d;
+                                bestTarget = other.getHead().mesh.position;
+                            }
+                        }
+                    });
+                }
+ 
+                if (bestTarget) {
+                    this.aiTargetPos.copy(bestTarget);
+                } else {
+                    const borderLimit = arenaSize / 2 - 20;
+                    this.aiTargetPos.set(
+                        (Math.random() - 0.5) * borderLimit * 2,
+                        1.0,
+                        (Math.random() - 0.5) * borderLimit * 2
+                    );
+                }
+            }
+
+            destroy() {
+                this.isDead = true;
+                this.segments.forEach(seg => seg.destroy());
+                this.segments = [];
+                
+                if (this.labelSprite) {
+                    scene.remove(this.labelSprite);
+                    if (this.labelSprite.material) {
+                        if (this.labelSprite.material.map) {
+                            this.labelSprite.material.map.dispose();
+                        }
+                        this.labelSprite.material.dispose();
+                    }
+                }
+                
+                if (this.arrowMesh) {
+                    scene.remove(this.arrowMesh);
+                    if (this.arrowMesh.geometry) {
+                        this.arrowMesh.geometry.dispose();
+                    }
+                    if (this.arrowMesh.material) {
+                        if (Array.isArray(this.arrowMesh.material)) {
+                            this.arrowMesh.material.forEach(m => m.dispose());
+                        } else {
+                            this.arrowMesh.material.dispose();
+                        }
+                    }
+                }
+            }
+        }
+
+        class FoodBlock {
+            constructor(pos, val) {
+                this.value = val;
+                const size = 1.6;
+                this.geometry = createRoundedBoxGeometry(size, size, size, size * 0.15, 4);
+                
+                // Single face map with same dynamic standard layout style
+                this.materialSide = new THREE.MeshStandardMaterial({
+                    color: getBlockSkinColor(this.value),
+                    roughness: 0.2,
+                    metalness: 0.15
+                });
+                this.materialTop = new THREE.MeshStandardMaterial({
+                    map: getCubeTexture(this.value),
+                    roughness: 0.1,
+                    metalness: 0.1
+                });
+                this.materials = [
+                    this.materialSide, this.materialSide,
+                    this.materialTop, this.materialSide,
+                    this.materialSide, this.materialSide
+                ];
+
+                this.mesh = new THREE.Mesh(this.geometry, this.materials);
+                this.mesh.position.copy(pos);
+                this.mesh.position.y = 0.8; 
+                this.mesh.castShadow = true;
+                this.mesh.receiveShadow = true;
+                scene.add(this.mesh);
+            }
+
+            tick(dt) {
+                // Smooth spinning attraction roll
+                this.mesh.rotation.y += 0.95 * dt;
+                this.mesh.rotation.x = Math.sin(Date.now() * 0.003) * 0.15;
+            }
+
+            destroy() {
+                scene.remove(this.mesh);
+                this.geometry.dispose();
+                this.materials.forEach(m => m.dispose());
+            }
+        }
+
+        let playerSnake = null;
+        let aiSnakes = [];
+        let foodBlocks = [];
+        const maxFoodCount = 85;
+        let mergeParticles = [];
+
+        // Power-ups state variables
+        let powerupBlocks = [];
+        let gameTime = 0;
+        let lastQuadCollectedTime = -9999;
+        const powerupTextureCache = {};
+
+        function getPowerupTexture(type) {
+            if (powerupTextureCache[type]) return powerupTextureCache[type];
+            
+            const canvas = document.createElement('canvas');
+            canvas.width = 512;
+            canvas.height = 512;
+            const ctx = canvas.getContext('2d');
+            
+            let baseColor = '#2ed573';
+            let text = 'X2';
+            let subtext = 'DOUBLE';
+            let outlineColor = '#10ac84';
+            
+            if (type === 'double') {
+                baseColor = '#2ed573';
+                text = 'X2';
+                subtext = 'DOUBLE';
+                outlineColor = '#10ac84';
+            } else if (type === 'divide') {
+                baseColor = '#ff4757';
+                text = '/2';
+                subtext = 'HALF';
+                outlineColor = '#ff6b81';
+            } else if (type === 'quad') {
+                baseColor = '#ffa502';
+                text = 'X4';
+                subtext = 'MEGA';
+                outlineColor = '#ff7f50';
+            }
+            
+            ctx.fillStyle = baseColor;
+            ctx.beginPath();
+            ctx.roundRect(12, 12, 488, 488, 64);
+            ctx.fill();
+            
+            ctx.lineWidth = 20;
+            ctx.strokeStyle = outlineColor;
+            ctx.beginPath();
+            ctx.roundRect(24, 24, 464, 464, 56);
+            ctx.stroke();
+            
+            ctx.font = "900 180px 'Rubik', 'Inter', sans-serif";
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.strokeStyle = '#000000';
+            ctx.lineWidth = 32;
+            ctx.strokeText(text, 256, 220);
+            ctx.fillStyle = '#ffffff';
+            ctx.fillText(text, 256, 220);
+            
+            ctx.font = "900 60px 'Rubik', 'Inter', sans-serif";
+            ctx.strokeText(subtext, 256, 380);
+            ctx.fillStyle = type === 'quad' ? '#ffeaa7' : '#ffffff';
+            ctx.fillText(subtext, 256, 380);
+            
+            const texture = new THREE.CanvasTexture(canvas);
+            powerupTextureCache[type] = texture;
+            return texture;
+        }
+
+        class PowerupBlock {
+            constructor(pos, type) {
+                this.type = type;
+                const size = 2.2;
+                this.geometry = createRoundedBoxGeometry(size, size, size, size * 0.15, 4);
+                
+                let sideColor = '#2ed573';
+                if (type === 'divide') sideColor = '#ff4757';
+                else if (type === 'quad') sideColor = '#eccc68';
+                
+                this.materialSide = new THREE.MeshStandardMaterial({
+                    color: sideColor,
+                    roughness: 0.1,
+                    metalness: 0.8,
+                    emissive: sideColor,
+                    emissiveIntensity: 0.3
+                });
+                
+                this.materialTop = new THREE.MeshStandardMaterial({
+                    map: getPowerupTexture(type),
+                    roughness: 0.1,
+                    metalness: 0.2
+                });
+                
+                this.materials = [
+                    this.materialSide, this.materialSide,
+                    this.materialTop, this.materialSide,
+                    this.materialSide, this.materialSide
+                ];
+                
+                this.mesh = new THREE.Mesh(this.geometry, this.materials);
+                this.mesh.position.copy(pos);
+                this.mesh.position.y = 1.2;
+                this.mesh.castShadow = true;
+                this.mesh.receiveShadow = true;
+                scene.add(this.mesh);
+                
+                this.spawnTime = Date.now();
+            }
+            
+            tick(dt) {
+                this.mesh.rotation.y += 1.6 * dt;
+                const elapsed = (Date.now() - this.spawnTime) * 0.003;
+                this.mesh.position.y = 1.2 + Math.sin(elapsed) * 0.3;
+                
+                if (this.type === 'quad') {
+                    const hue = (Date.now() % 3000) / 3000;
+                    this.materialSide.color.setHSL(hue, 1.0, 0.6);
+                    this.materialSide.emissive.setHSL(hue, 1.0, 0.5);
+                    this.materialSide.emissiveIntensity = 0.6 + Math.sin(elapsed * 2) * 0.2;
+                }
+            }
+            
+            destroy() {
+                scene.remove(this.mesh);
+                this.geometry.dispose();
+                this.materials.forEach(m => m.dispose());
+            }
+        }
+
+        function spawnPowerup(type) {
+            const borderLimit = arenaSize / 2 - 12;
+            const spawnPos = new THREE.Vector3(
+                (Math.random() - 0.5) * borderLimit * 2,
+                1.2,
+                (Math.random() - 0.5) * borderLimit * 2
+            );
+            powerupBlocks.push(new PowerupBlock(spawnPos, type));
+        }
+
+        function updatePowerupsSpawning(dt) {
+            if (currentGameState !== GAME_STATES.PLAYING) return;
+            
+            gameTime += dt;
+            
+            let doubleCount = 0;
+            let divideCount = 0;
+            let quadCount = 0;
+            
+            powerupBlocks.forEach(p => {
+                if (p.type === 'double') doubleCount++;
+                else if (p.type === 'divide') divideCount++;
+                else if (p.type === 'quad') quadCount++;
+            });
+            
+            while (doubleCount < 2) {
+                spawnPowerup('double');
+                doubleCount++;
+            }
+            
+            while (divideCount < 1) {
+                spawnPowerup('divide');
+                divideCount++;
+            }
+            
+            if (gameTime >= 180 && (gameTime - lastQuadCollectedTime) >= 600) {
+                if (quadCount === 0) {
+                    spawnPowerup('quad');
+                }
+            }
+        }
+
+        function spawnFood(pos = null, val = null) {
+            const borderLimit = arenaSize / 2 - 12;
+            const spawnPos = pos || new THREE.Vector3(
+                (Math.random() - 0.5) * borderLimit * 2,
+                0.8,
+                (Math.random() - 0.5) * borderLimit * 2
+            );
+            
+            let value = val;
+            if (!value) {
+                const rand = Math.random();
+                if (rand > 0.99) value = 32;
+                else if (rand > 0.96) value = 16;
+                else if (rand > 0.88) value = 8;
+                else if (rand > 0.70) value = 4;
+                else value = 2;
+            }
+            foodBlocks.push(new FoodBlock(spawnPos, value));
+        }
+
+        // Particle explosion effect
+        function createExplosionParticles(pos, colorHex) {
+            const particleCount = 18;
+            const geom = createRoundedBoxGeometry(0.5, 0.5, 0.5, 0.08, 2);
+            const mat = new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.9 });
+            
+            for(let i=0; i<particleCount; i++) {
+                const p = new THREE.Mesh(geom, mat);
+                p.position.copy(pos);
+                scene.add(p);
+                mergeParticles.push({
+                    mesh: p,
+                    velocity: new THREE.Vector3(
+                        (Math.random() - 0.5) * 9,
+                        Math.random() * 8 + 3,
+                        (Math.random() - 0.5) * 9
+                    ),
+                    life: 0.9 
+                });
+            }
+        }
+
+        function spawnSpeedTrail(snake) {
+            const head = snake.getHead();
+            if (!head) return;
+            const headPos = head.mesh.position;
+            const oppositeDir = snake.direction.clone().multiplyScalar(-1);
+            
+            const geom = createRoundedBoxGeometry(0.5, 0.5, 0.5, 0.08, 2);
+            const mat = new THREE.MeshBasicMaterial({
+                color: '#2d4bf5', // Cool neon blue
+                transparent: true,
+                opacity: 0.8
+            });
+            
+            const p = new THREE.Mesh(geom, mat);
+            const offset = oppositeDir.clone().multiplyScalar(getSegmentSize(snake.getHeadValue()) * 0.4);
+            p.position.copy(headPos).add(offset);
+            p.position.y = 1.0;
+            scene.add(p);
+            
+            mergeParticles.push({
+                mesh: p,
+                velocity: oppositeDir.multiplyScalar(Math.random() * 4 + 2).add(new THREE.Vector3(
+                    (Math.random() - 0.5) * 2,
+                    0,
+                    (Math.random() - 0.5) * 2
+                )),
+                life: 0.35
+            });
+        }
+
+        function startGame() {
+            mergesCount = 0;
+            boostResource = 100;
+            isBoosting = false;
+
+            // Clear old objects
+            if (playerSnake) playerSnake.destroy();
+            aiSnakes.forEach(ai => ai.destroy());
+            aiSnakes = [];
+            foodBlocks.forEach(f => f.destroy());
+            foodBlocks = [];
+            mergeParticles.forEach(p => {
+                scene.remove(p.mesh);
+                if (p.mesh.geometry) p.mesh.geometry.dispose();
+                if (p.mesh.material) p.mesh.material.dispose();
+            });
+            mergeParticles = [];
+
+            // Clear powerups & reset time
+            gameTime = 0;
+            lastQuadCollectedTime = -9999;
+            powerupBlocks.forEach(p => p.destroy());
+            powerupBlocks = [];
+
+            // Spawn Player Snake
+            const nickname = document.getElementById('usernameInput').value || 'Player9007';
+            const startingVal = hasStartBoost ? 32 : 2;
+            playerSnake = new CubeSnake(nickname, startingVal, new THREE.Vector3(0, 1.2, 0), false);
+
+            // Spawn AI Competitors
+            const aiNames = ["Gamer", "Pro_Cube", "r3j7q1e", "kmxtbwp1", "Pinky_Ji", "Star_Sword", "Youff", "PhoNix", "CuberX", "Blob2048", "SnakeMaster", "Blocky", "Hexa", "TitanCube"];
+            for (let i = 0; i < aiNames.length; i++) {
+                const offsetPos = new THREE.Vector3(
+                    (Math.random() - 0.5) * 220,
+                    1.2,
+                    (Math.random() - 0.5) * 220
+                );
+                const startVals = [2, 4, 8, 16, 32, 64, 128];
+                const rVal = startVals[Math.floor(Math.random() * startVals.length)];
+                aiSnakes.push(new CubeSnake(aiNames[i], rVal, offsetPos, true));
+            }
+
+            // Populate Initial Food
+            for (let i = 0; i < maxFoodCount; i++) {
+                spawnFood();
+            }
+
+            // UI Transitions
+            document.getElementById('mainMenu').classList.add('hidden');
+            document.getElementById('gameOverScreen').classList.add('hidden');
+            document.getElementById('gameHUD').classList.remove('hidden');
+
+            currentGameState = GAME_STATES.PLAYING;
+            
+            // Clean texture memory & reconstruct visuals correctly
+            clearSceneForSkin();
+        }
+
+        function clearSceneForSkin() {
+            for (const key in textureCache) {
+                textureCache[key].dispose();
+                delete textureCache[key];
+            }
+            if (playerSnake && playerSnake.segments) {
+                playerSnake.segments.forEach(seg => seg.updateValue(seg.value));
+            }
+            aiSnakes.forEach(ai => {
+                if (ai && ai.segments) {
+                    ai.segments.forEach(seg => seg.updateValue(seg.value));
+                }
+            });
+            foodBlocks.forEach(f => {
+                f.materialTop.map = getCubeTexture(f.value);
+                f.materialTop.needsUpdate = true;
+            });
+        }
+
+        function triggerGameOver() {
+            currentGameState = GAME_STATES.GAMEOVER;
+            playSound('explode');
+
+            document.getElementById('gameHUD').classList.add('hidden');
+            document.getElementById('gameOverScreen').classList.remove('hidden');
+
+            const maxVal = (playerSnake && playerSnake.segments && playerSnake.segments.length > 0) ? playerSnake.getHeadValue() : 2;
+            document.getElementById('statMaxCube').innerText = formatNumber(maxVal);
+            document.getElementById('statMerges').innerText = mergesCount;
+
+            const powerReward = Math.max(5, Math.floor(Math.log2(maxVal) * 10));
+            playerCoins += powerReward;
+            localStorage.setItem('cubes_coins', playerCoins);
+            document.getElementById('statCoinsEarned').innerText = `+${powerReward} 🪙`;
+            document.getElementById('playerCoins').innerText = playerCoins;
+
+            if (playerSnake && playerSnake.getHead()) {
+                createExplosionParticles(playerSnake.getHead().mesh.position, '#ef4444');
+                playerSnake.destroy();
+            }
+        }
+
+        function handleCollisions() {
+            if (currentGameState !== GAME_STATES.PLAYING || !playerSnake || playerSnake.isDead) return;
+
+            const playerHead = playerSnake.getHead();
+            if (!playerHead) return;
+            const pHeadVal = playerSnake.getHeadValue();
+
+            // 1. Food Collisions (Player)
+            for (let i = foodBlocks.length - 1; i >= 0; i--) {
+                const food = foodBlocks[i];
+                const dist = playerHead.mesh.position.distanceTo(food.mesh.position);
+                const collisionRange = (getSegmentSize(pHeadVal) + 1.6) * 0.55;
+
+                if (dist < collisionRange) {
+                    playerSnake.addTailSegment(food.value);
+                    playSound('eat');
+                    food.destroy();
+                    foodBlocks.splice(i, 1);
+                    spawnFood(); 
+                }
+            }
+
+            // 2. Food Collisions (AI Competitors)
+            aiSnakes.forEach(ai => {
+                if (ai.isDead) return;
+                const aiHead = ai.getHead();
+                if (!aiHead) return;
+                const aiVal = ai.getHeadValue();
+                const colRange = (getSegmentSize(aiVal) + 1.6) * 0.55;
+
+                for (let i = foodBlocks.length - 1; i >= 0; i--) {
+                    const food = foodBlocks[i];
+                    const dist = aiHead.mesh.position.distanceTo(food.mesh.position);
+                    if (dist < colRange) {
+                        ai.addTailSegment(food.value);
+                        food.destroy();
+                        foodBlocks.splice(i, 1);
+                        spawnFood();
+                    }
+                }
+            });
+
+            // Powerup Collisions (Player)
+            for (let i = powerupBlocks.length - 1; i >= 0; i--) {
+                const powerup = powerupBlocks[i];
+                const dist = playerHead.mesh.position.distanceTo(powerup.mesh.position);
+                const collisionRange = (getSegmentSize(pHeadVal) + 2.2) * 0.55;
+
+                if (dist < collisionRange) {
+                    if (powerup.type === 'double') {
+                        playerSnake.doubleSnake();
+                    } else if (powerup.type === 'divide') {
+                        playerSnake.halveSnake();
+                    } else if (powerup.type === 'quad') {
+                        playerSnake.quadrupleSnake();
+                        lastQuadCollectedTime = gameTime;
+                    }
+                    powerup.destroy();
+                    powerupBlocks.splice(i, 1);
+                }
+            }
+
+            // Powerup Collisions (AI Competitors)
+            aiSnakes.forEach(ai => {
+                if (ai.isDead) return;
+                const aiHead = ai.getHead();
+                if (!aiHead) return;
+                const aiVal = ai.getHeadValue();
+                const colRange = (getSegmentSize(aiVal) + 2.2) * 0.55;
+
+                for (let i = powerupBlocks.length - 1; i >= 0; i--) {
+                    const powerup = powerupBlocks[i];
+                    const dist = aiHead.mesh.position.distanceTo(powerup.mesh.position);
+                    if (dist < colRange) {
+                        if (powerup.type === 'double') {
+                            ai.doubleSnake();
+                        } else if (powerup.type === 'divide') {
+                            ai.halveSnake();
+                        } else if (powerup.type === 'quad') {
+                            ai.quadrupleSnake();
+                            lastQuadCollectedTime = gameTime;
+                        }
+                        powerup.destroy();
+                        powerupBlocks.splice(i, 1);
+                    }
+                }
+            });
+
+            // 3. Snake Head-to-Head and Tail Bite Collisions
+            const allSnakes = [playerSnake, ...aiSnakes].filter(s => s && !s.isDead);
+
+            for (let i = 0; i < allSnakes.length; i++) {
+                const s1 = allSnakes[i];
+                const head1 = s1.getHead();
+                if (!head1) continue;
+                const h1Val = s1.getHeadValue();
+
+                for (let j = 0; j < allSnakes.length; j++) {
+                    if (i === j) continue; 
+                    const s2 = allSnakes[j];
+                    const head2 = s2.getHead();
+                    if (!head2) continue;
+                    const h2Val = s2.getHeadValue();
+                    
+                    const headDist = head1.mesh.position.distanceTo(head2.mesh.position);
+                    const headCollisionRange = (getSegmentSize(h1Val) + getSegmentSize(h2Val)) * 0.55;
+
+                    if (headDist < headCollisionRange) {
+                        if (h1Val > h2Val) {
+                            explodeSnakeToFood(s2);
+                            if (s2 === playerSnake) {
+                                triggerGameOver();
+                                return;
+                            }
+                        } else if (h2Val > h1Val) {
+                            explodeSnakeToFood(s1);
+                            if (s1 === playerSnake) {
+                                triggerGameOver();
+                                return;
+                            }
+                        }
+                    }
+
+                    // B) Tail Bite Mechanism with Auto-Reorganization of Remaining Parts
+                    for (let segIdx = 1; segIdx < s2.segments.length; segIdx++) {
+                        const tailSeg = s2.segments[segIdx];
+                        const tailDist = head1.mesh.position.distanceTo(tailSeg.mesh.position);
+                        const biteRange = (getSegmentSize(h1Val) + getSegmentSize(tailSeg.value)) * 0.55;
+
+                        if (tailDist < biteRange) {
+                            // Can only eat if head value is superior than target tail segment
+                            if (h1Val > tailSeg.value) {
+                                playSound('eat');
+                                const severedSegments = s2.segments.splice(segIdx);
+                                severedSegments.forEach(seg => {
+                                    s1.addTailSegment(seg.value);
+                                    seg.destroy();
+                                });
+                                // Instantly clean and re-sort the remaining tail elements of the victim!
+                                s2.reorganizeSegments();
+                                break; 
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        function explodeSnakeToFood(snake) {
+            if (!snake) return;
+            playSound('kill');
+            if (snake.getHead()) {
+                createExplosionParticles(snake.getHead().mesh.position, '#ef4444');
+            }
+            
+            snake.segments.forEach(seg => {
+                spawnFood(seg.mesh.position, seg.value);
+            });
+            snake.destroy();
+
+            if (snake.isAI) {
+                const idx = aiSnakes.indexOf(snake);
+                if (idx > -1) {
+                    aiSnakes.splice(idx, 1);
+                }
+                
+                // Keep arena populated with replacement AIs
+                setTimeout(() => {
+                    if (currentGameState === GAME_STATES.PLAYING) {
+                        const names = ["CuberX", "Blob2048", "SnakeMaster", "Blocky", "Hexa", "TitanCube"];
+                        const offsetPos = new THREE.Vector3(
+                            (Math.random() - 0.5) * 200,
+                            1.2,
+                            (Math.random() - 0.5) * 200
+                        );
+                        aiSnakes.push(new CubeSnake(names[Math.floor(Math.random() * names.length)], 4, offsetPos, true));
+                    }
+                }, 4000);
+            }
+        }
+
+        const mouse = new THREE.Vector2();
+        const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+        const raycaster = new THREE.Raycaster();
+
+        function updateSteeringWithScreenCoords(clientX, clientY) {
+            if (!playerSnake || playerSnake.isDead) return;
+
+            mouse.x = (clientX / window.innerWidth) * 2 - 1;
+            mouse.y = -(clientY / window.innerHeight) * 2 + 1;
+
+            raycaster.setFromCamera(mouse, camera);
+            const intersectionPoint = new THREE.Vector3();
+            if (raycaster.ray.intersectPlane(plane, intersectionPoint)) {
+                const head = playerSnake.getHead();
+                if (head) {
+                    const headPos = head.mesh.position;
+                    const steeringVector = intersectionPoint.clone().sub(headPos);
+                    steeringVector.y = 0; 
+                    playerSnake.setSteering(steeringVector);
+                }
+            }
+        }
+
+        window.addEventListener('mousemove', (e) => {
+            if (currentGameState === GAME_STATES.PLAYING) {
+                updateSteeringWithScreenCoords(e.clientX, e.clientY);
+            }
+        });
+
+        // Mobile touch controls (Virtual Joystick integration)
+        let touchStartPos = { x: 0, y: 0 };
+        window.addEventListener('touchstart', (e) => {
+            initAudio(); 
+            if (currentGameState === GAME_STATES.PLAYING) {
+                const touch = e.touches && e.touches.length > 0 ? e.touches[0] : null;
+                if (!touch) return;
+                touchStartPos.x = touch.clientX;
+                touchStartPos.y = touch.clientY;
+                isBoosting = true; 
+            }
+        }, { passive: true });
+
+        window.addEventListener('touchmove', (e) => {
+            if (currentGameState === GAME_STATES.PLAYING) {
+                const touch = e.touches && e.touches.length > 0 ? e.touches[0] : null;
+                if (!touch) return;
+                const dx = touch.clientX - touchStartPos.x;
+                const dy = touch.clientY - touchStartPos.y;
+                
+                const steeringVector = new THREE.Vector3(dx, 0, dy);
+                playerSnake.setSteering(steeringVector);
+                
+                touchStartPos.x = THREE.MathUtils.lerp(touchStartPos.x, touch.clientX, 0.15);
+                touchStartPos.y = THREE.MathUtils.lerp(touchStartPos.y, touch.clientY, 0.15);
+            }
+        }, { passive: true });
+
+        window.addEventListener('touchend', () => {
+            isBoosting = false;
+        });
+
+        // Mouse click triggers Speed Turbo
+        window.addEventListener('mousedown', (e) => {
+            initAudio();
+            if (currentGameState === GAME_STATES.PLAYING && e.button === 0) {
+                isBoosting = true;
+            }
+        });
+
+        window.addEventListener('mouseup', (e) => {
+            if (e.button === 0) isBoosting = false;
+        });
+
+
+        const radarCanvas = document.getElementById('radarCanvas');
+        const rCtx = radarCanvas.getContext('2d');
+
+        function updateMiniMap() {
+            if (!playerSnake || playerSnake.isDead) return;
+
+            radarCanvas.width = 120;
+            radarCanvas.height = 120;
+            rCtx.clearRect(0,0,120,120);
+
+            const scale = 120 / arenaSize;
+            const centerOffset = 60;
+
+            const head = playerSnake.getHead();
+            if (head) {
+                const pHead = head.mesh.position;
+                rCtx.fillStyle = '#fbc531';
+                rCtx.beginPath();
+                rCtx.arc(pHead.x * scale + centerOffset, pHead.z * scale + centerOffset, 4.5, 0, Math.PI*2);
+                rCtx.fill();
+            }
+
+            aiSnakes.forEach(ai => {
+                if (ai.isDead) return;
+                const aiHead = ai.getHead();
+                if (aiHead) {
+                    const headPos = aiHead.mesh.position;
+                    rCtx.fillStyle = '#ef4444';
+                    rCtx.beginPath();
+                    rCtx.arc(headPos.x * scale + centerOffset, headPos.z * scale + centerOffset, 2.5, 0, Math.PI*2);
+                    rCtx.fill();
+                }
+            });
+        }
+
+        function updateLeaderboardHUD() {
+            const listEl = document.getElementById('leaderboardList');
+            if (!listEl || !playerSnake) return;
+
+            const snakes = [playerSnake, ...aiSnakes].filter(s => s && !s.isDead);
+            snakes.sort((a, b) => b.getHeadValue() - a.getHeadValue());
+
+            listEl.innerHTML = '';
+            snakes.slice(0, 5).forEach((s, idx) => {
+                const isUser = (s === playerSnake);
+                const li = document.createElement('div');
+                li.className = `flex justify-between items-center px-2 py-1 rounded-lg ${isUser ? 'bg-amber-500/20 text-yellow-300 border border-amber-500/30' : 'text-slate-300'}`;
+                li.innerHTML = `
+                    <span class="truncate max-w-[120px]">${idx + 1}. ${s.name} ${isUser ? '⭐' : ''}</span>
+                    <span class="font-black">${formatNumber(s.getHeadValue())}</span>
+                `;
+                listEl.appendChild(li);
+            });
+        }
+
+        function setupShopUI() {
+            document.getElementById('playerCoins').innerText = playerCoins;
+
+            const cards = document.querySelectorAll('.skin-card');
+            cards.forEach(card => {
+                const skinID = card.getAttribute('data-skin');
+                const price = parseInt(card.getAttribute('data-price') || 0);
+                const statusEl = card.querySelector('.skin-status');
+
+                if (unlockedSkins.includes(skinID)) {
+                    if (selectedSkin === skinID) {
+                        card.className = "skin-card border-2 border-emerald-500 bg-slate-950/80 rounded-2xl p-4 flex items-center gap-4 transition-all";
+                        if (statusEl) statusEl.innerHTML = "<span class='text-emerald-400 font-bold'>פעיל בשימוש ✔️</span>";
+                    } else {
+                        card.className = "skin-card border-2 border-slate-700 hover:border-blue-500 bg-slate-950/60 rounded-2xl p-4 flex items-center gap-4 transition-all cursor-pointer";
+                        if (statusEl) statusEl.innerHTML = "<span class='text-blue-400 font-bold'>ברשותך (לחץ לבחירה)</span>";
+                    }
+                } else {
+                    card.className = "skin-card border-2 border-slate-800 hover:border-amber-500 bg-slate-950/60 rounded-2xl p-4 flex items-center gap-4 transition-all cursor-pointer opacity-80";
+                    if (statusEl) statusEl.innerHTML = `<span class='text-yellow-400 font-black'><i class='fas fa-coins'></i> ${price} מטבעות</span>`;
+                }
+            });
+        }
+
+        document.querySelectorAll('.skin-card').forEach(card => {
+            card.addEventListener('click', () => {
+                const skinID = card.getAttribute('data-skin');
+                const price = parseInt(card.getAttribute('data-price') || 0);
+
+                if (unlockedSkins.includes(skinID)) {
+                    selectedSkin = skinID;
+                    localStorage.setItem('cubes_skin', selectedSkin);
+                    playSound('merge');
+                    setupShopUI();
+                } else {
+                    if (playerCoins >= price) {
+                        playerCoins -= price;
+                        unlockedSkins.push(skinID);
+                        selectedSkin = skinID;
+                        
+                        localStorage.setItem('cubes_coins', playerCoins);
+                        localStorage.setItem('cubes_unlocked', JSON.stringify(unlockedSkins));
+                        localStorage.setItem('cubes_skin', selectedSkin);
+
+                        playSound('merge');
+                        setupShopUI();
+                    } else {
+                        card.classList.add('animate-shake');
+                        setTimeout(() => card.classList.remove('animate-shake'), 400);
+                    }
+                }
+            });
+        });
+
+        // Shop Triggers
+        document.getElementById('openShopBtn').addEventListener('click', () => {
+            setupShopUI();
+            document.getElementById('shopModal').classList.remove('hidden');
+        });
+        document.getElementById('closeShopBtn').addEventListener('click', () => {
+            document.getElementById('shopModal').classList.add('hidden');
+        });
+        document.getElementById('closeShopFooter').addEventListener('click', () => {
+            document.getElementById('shopModal').classList.add('hidden');
+        });
+
+        setupShopUI();
+
+        // X16 Start Bigger Toggle
+        const promoBtn = document.getElementById('promoBtn');
+        promoBtn.addEventListener('click', () => {
+            hasStartBoost = !hasStartBoost;
+            if (hasStartBoost) {
+                promoBtn.classList.replace('from-emerald-400', 'from-amber-400');
+                promoBtn.classList.replace('to-green-600', 'to-amber-600');
+                promoBtn.querySelector('.opacity-90').innerText = "מופעל! תתחיל עם קובייה 32!";
+                playSound('merge');
+            } else {
+                promoBtn.classList.replace('from-amber-400', 'from-emerald-400');
+                promoBtn.classList.replace('to-amber-600', 'to-green-600');
+                promoBtn.querySelector('.opacity-90').innerText = "לחץ להפעלה של התחלה מ-32!";
+            }
+        });
+
+        // Difficulty Selection Event Listeners
+        document.getElementById('diffClassicBtn').addEventListener('click', () => setDifficulty('classic'));
+        document.getElementById('diffAggressiveBtn').addEventListener('click', () => setDifficulty('aggressive'));
+        document.getElementById('diffBossBtn').addEventListener('click', () => setDifficulty('boss'));
+
+        function setDifficulty(diff) {
+            currentDifficulty = diff;
+            const btns = {
+                classic: document.getElementById('diffClassicBtn'),
+                aggressive: document.getElementById('diffAggressiveBtn'),
+                boss: document.getElementById('diffBossBtn')
+            };
+            
+            playSound('merge');
+            
+            for (const key in btns) {
+                if (key === diff) {
+                    if (diff === 'classic') {
+                        btns[key].className = "flex-1 py-2 rounded-xl font-black text-xs transition-all bg-gradient-to-r from-blue-500 to-indigo-600 text-white shadow-md";
+                    } else if (diff === 'aggressive') {
+                        btns[key].className = "flex-1 py-2 rounded-xl font-black text-xs transition-all bg-gradient-to-r from-orange-500 to-red-600 text-white shadow-md";
+                    } else {
+                        btns[key].className = "flex-1 py-2 rounded-xl font-black text-xs transition-all bg-gradient-to-r from-red-600 to-purple-800 text-white shadow-[0_0_15px_rgba(239,68,68,0.5)] shadow-md";
+                    }
+                } else {
+                    btns[key].className = "flex-1 py-2 rounded-xl font-black text-xs transition-all hover:bg-slate-800 text-slate-400 bg-transparent";
+                }
+            }
+        }
+
+        // Big Rotating 3D Cube for Main Menu Backdrop (Matches image_ce8007.jpg!)
+        const menuCubeGeom = createRoundedBoxGeometry(3.0, 3.0, 3.0, 3.0 * 0.15, 4);
+        const menuCubeSideMat = new THREE.MeshStandardMaterial({
+            color: '#ff6b6b',
+            roughness: 0.15,
+            metalness: 0.2
+        });
+        const menuCubeTopMat = new THREE.MeshStandardMaterial({
+            map: getCubeTexture(2),
+            roughness: 0.1,
+            metalness: 0.15
+        });
+        const menuCubeMats = [
+            menuCubeSideMat, menuCubeSideMat,
+            menuCubeTopMat, menuCubeSideMat,
+            menuCubeSideMat, menuCubeSideMat
+        ];
+        
+        const menuCubeMesh = new THREE.Mesh(menuCubeGeom, menuCubeMats);
+        menuCubeMesh.position.set(0, 3.5, 14); 
+        scene.add(menuCubeMesh);
+
+        const clock = new THREE.Clock();
+
+        function animate() {
+            requestAnimationFrame(animate);
+            const dt = Math.min(clock.getDelta(), 0.1); 
+
+            // Particle Updates
+            for(let i = mergeParticles.length - 1; i >= 0; i--) {
+                const p = mergeParticles[i];
+                p.mesh.position.addScaledVector(p.velocity, dt);
+                p.mesh.rotation.x += 2 * dt;
+                p.mesh.rotation.y += 2 * dt;
+                p.life -= dt;
+                p.mesh.material.opacity = p.life;
+
+                if (p.life <= 0) {
+                    scene.remove(p.mesh);
+                    p.mesh.geometry.dispose();
+                    p.mesh.material.dispose();
+                    mergeParticles.splice(i, 1);
+                }
+            }
+
+            // Game State Loop
+            if (currentGameState === GAME_STATES.MENU) {
+                menuCubeMesh.visible = true;
+                menuCubeMesh.rotation.y += 1.3 * dt;
+                menuCubeMesh.rotation.x = Math.sin(Date.now() * 0.002) * 0.25;
+
+                // Dynamically sync menu cube's texture with shop changes
+                const activeVal = hasStartBoost ? 32 : 2;
+                menuCubeTopMat.map = getCubeTexture(activeVal);
+                menuCubeTopMat.needsUpdate = true;
+                menuCubeSideMat.color.set(getBlockSkinColor(activeVal));
+
+                const timer = Date.now() * 0.00012;
+                camera.position.set(Math.cos(timer) * 35, 26, Math.sin(timer) * 35);
+                camera.lookAt(0, 1, 0);
+
+            } else if (currentGameState === GAME_STATES.PLAYING) {
+                menuCubeMesh.visible = false;
+
+                if (playerSnake && !playerSnake.isDead) {
+                    playerSnake.tick(dt);
+                    
+                    // Speed booster cooling logic
+                    if (isBoosting) {
+                        boostResource -= 32 * dt; 
+                        spawnSpeedTrail(playerSnake);
+                        
+                        if (boostResource <= 0) {
+                            boostResource = 0;
+                            isBoosting = false;
+                        }
+                    } else {
+                        boostResource = Math.min(100, boostResource + 14 * dt); 
+                    }
+                    const boostBarElement = document.getElementById('boostBar');
+                    if (boostBarElement) {
+                        boostBarElement.style.width = `${boostResource}%`;
+                    }
+                }
+
+                aiSnakes.forEach(ai => ai.tick(dt));
+                foodBlocks.forEach(f => f.tick(dt));
+                powerupBlocks.forEach(p => p.tick(dt));
+                updatePowerupsSpawning(dt);
+
+                // Process collisions
+                handleCollisions();
+
+                // Dynamic smooth Chase Camera
+                if (playerSnake && !playerSnake.isDead) {
+                    const head = playerSnake.getHead();
+                    if (head) {
+                        const headPos = head.mesh.position;
+                        const pValue = playerSnake.getHeadValue();
+                        
+                        const zoomFactor = getSegmentSize(pValue) * 1.6;
+                        const targetCamPos = headPos.clone().add(new THREE.Vector3(-0.01, 30 + zoomFactor * 1.3, 20 + zoomFactor * 0.9));
+                        
+                        camera.position.lerp(targetCamPos, 9 * dt);
+                        camera.lookAt(headPos);
+
+                        document.getElementById('hudScore').innerText = formatNumber(playerSnake.getHeadValue());
+                    }
+                }
+
+                updateMiniMap();
+                updateLeaderboardHUD();
+            }
+
+            renderer.render(scene, camera);
+        }
+
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        document.getElementById('startBtn').addEventListener('click', startGame);
+        document.getElementById('retryBtn').addEventListener('click', () => {
+            document.getElementById('gameOverScreen').classList.add('hidden');
+            startGame();
+        });
+
+        window.onload = function() {
+            animate();
+        };
+
+    </script>
+</body>
+</html>
